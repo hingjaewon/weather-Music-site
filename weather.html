@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>종합 상세 날씨 정보 웹</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    
+    <style>
+        /* 1. 기본 레이아웃 */
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            text-align: center; 
+            min-height: 100vh;
+            background-color: #add8e6; 
+            color: #333;
+            transition: background 0.5s ease, color 0.5s ease; 
+            position: relative;
+            overflow-y: scroll; 
+            overflow-x: hidden; 
+        }
+
+        /* 2. 다크 모드 */
+        body.night-mode { background: #1a233a !important; color: #f0f8ff; }
+        body.night-mode .data-item, body.night-mode #current-weather-summary, body.night-mode #detailed-conditions, body.night-mode #graph-section, body.night-mode #clothing-recommendation, body.night-mode #music-section {
+            background-color: rgba(40, 50, 70, 0.9);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            color: #ffffff; 
+        }
+        body.night-mode main { background-color: rgba(255, 255, 255, 0.1); }
+        body.night-mode h1, body.night-mode h2, body.night-mode h3 { color: #f0f8ff !important; }
+        body.night-mode header p { color: #ccc !important; }
+        body.night-mode #current-city, body.night-mode #current-description, body.night-mode .temp-range, body.night-mode .data-value, body.night-mode #clothing-detail {
+            color: #f0f8ff !important;
+        }
+        body.night-mode .data-item strong { color: #ccc !important; }
+        body.night-mode #clothing-recommendation h2 { color: #81c784 !important; }
+        body.night-mode #current-clothing-advice { background-color: rgba(255, 255, 255, 0.1); }
+        
+        /* 미세먼지 색상 */
+        .aqi-1 { color: #0277bd; } .aqi-2 { color: #00897b; } .aqi-3 { color: #f57c00; } .aqi-4 { color: #d84315; } .aqi-5 { color: #424242; } 
+        body.night-mode .aqi-1 { color: #81d4fa; } body.night-mode .aqi-2 { color: #80cbc4; } body.night-mode .aqi-3 { color: #ffb74d; } body.night-mode .aqi-4 { color: #ff8a65; } body.night-mode .aqi-5 { color: #bdbdbd; } 
+
+        /* 3. 메인 컨테이너 */
+        main {
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            width: 90%;
+            max-width: 850px;
+            margin: 50px auto; 
+            z-index: 10;
+            position: relative;
+            text-align: left; 
+        }
+        header { text-align: left; margin-bottom: 20px; color: #2c3e50; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+        header h1 { font-size: 1.5em; margin: 0; }
+        header p { font-size: 0.8em; color: #777; margin: 0; }
+        hr { border: 0; height: 1px; background-color: #ddd; margin: 30px 0; }
+
+        #search-section { display: flex; gap: 10px; margin-bottom: 30px; justify-content: center; }
+        #city-input { flex-grow: 1; padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 1em; }
+        #search-button { padding: 12px 20px; background-color: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1em; }
+
+        .top-layout-container { display: grid; grid-template-columns: 1fr 3fr; gap: 30px; margin-bottom: 30px; }
+        #current-weather-summary { padding: 20px; border-radius: 10px; background-color: #f0f8ff; text-align: center; padding-top: 10px; padding-bottom: 10px; display: flex; flex-direction: column; justify-content: center; }
+        #current-city { font-size: 1.8em; margin-bottom: 10px; color: #34495e; word-break: break-word; }
+        #current-icon { font-size: 4em; margin-bottom: 5px; line-height: 1; }
+        #current-temp { font-size: 3em; font-weight: bold; color: #e74c3c; margin-top: -5px; }
+        #current-description { font-size: 1.1em; color: #7f8c8d; margin-top: 5px; }
+        .temp-range { font-size: 0.9em; margin-top: 10px; color: #666; }
+
+        #detailed-conditions { padding: 20px; border-radius: 10px; background-color: rgba(255, 255, 255, 0.7); }
+        .data-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; text-align: center; }
+        .data-item { background-color: #f8f9fa; padding: 15px 5px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05); }
+        .data-item strong { font-size: 0.85em; display: block; margin-bottom: 5px; color: #555; }
+        .data-value { font-size: 1.1em; font-weight: bold; color: #34495e; display: flex; justify-content: center; align-items: center; gap: 5px; }
+
+        .wind-arrow { display: inline-block; font-size: 1.2em; transform-origin: center; transition: transform 0.5s ease; }
+        .wind-arrow.N { transform: rotate(180deg); }
+
+        #graph-section { margin-top: 30px; padding: 20px; border-radius: 10px; background-color: rgba(255, 255, 255, 0.7); }
+        .graph-container { display: flex; flex-direction: column; gap: 40px; }
+        .graph-wrapper { position: relative; height: 200px; width: 100%; }
+        #graph-section h2 { margin-top: 0; margin-bottom: 20px; color: #2c3e50;}
+        #graph-section h3 { margin-bottom: 10px; font-size: 1.1em; color: #444;}
+
+        /* 음악 섹션 스타일 */
+        #music-section { margin-top: 30px; padding: 20px; border-radius: 10px; background-color: rgba(255, 255, 255, 0.7); text-align: center; }
+        #music-section h2 { margin-top: 0; margin-bottom: 15px; font-size: 1.3em; color: #2c3e50; }
+
+        #clothing-recommendation { text-align: center; background-color: #e9f7ef; padding: 20px; border-radius: 10px; margin-top: 30px; }
+        #clothing-recommendation h2 { color: #28a745; margin-top: 0; }
+        #clothing-detail { font-size: 1.1em; font-weight: bold; color: #2c3e50; }
+
+        @media (max-width: 768px) { .top-layout-container { grid-template-columns: 1fr; } .data-grid { grid-template-columns: repeat(3, 1fr); } }
+
+        /* 4. 날씨별 배경 애니메이션 */
+        body.weather-clear { background: linear-gradient(to top, #87CEEB, #e0f2f7); }
+        body.weather-clouds, body.weather-atmosphere { background: linear-gradient(to top, #b0c4de, #dbe9f1); }
+        
+        body.weather-rain { background: linear-gradient(to top, #708090, #a5b6c3); position: relative; }
+        body.weather-rain::before { 
+            content: ''; 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background-image: url('data:image/svg+xml;charset=UTF-8,<svg width="10" height="40" viewBox="0 0 10 40" xmlns="http://www.w3.org/2000/svg"><line x1="5" y1="0" x2="5" y2="40" stroke="rgba(0,0,0,0.2)" stroke-width="1.5" stroke-linecap="round"/></svg>'); 
+            background-size: 10px 40px; 
+            animation: rain-effect 1.5s linear infinite; 
+            pointer-events: none; 
+            z-index: 1; 
+        }
+        body.night-mode.weather-rain::before { 
+            background-image: url('data:image/svg+xml;charset=UTF-8,<svg width="10" height="40" viewBox="0 0 10 40" xmlns="http://www.w3.org/2000/svg"><line x1="5" y1="0" x2="5" y2="40" stroke="rgba(255,255,255,0.4)" stroke-width="1.5" stroke-linecap="round"/></svg>'); 
+        }
+
+        body.weather-snow { background: linear-gradient(to top, #e0e6ec, #f0f4f7); position: relative; }
+        body.weather-snow::before { 
+            content: ''; 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background-image: url('data:image/svg+xml;charset=UTF-8,<svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="3" fill="rgba(255,255,255,0.8)"/></svg>'); 
+            background-size: 20px 20px; 
+            animation: snow-effect 15s linear infinite; 
+            pointer-events: none; 
+            z-index: 1; 
+        }
+        body.weather-snow.night-mode { background: #1a233a; }
+
+        body.weather-thunderstorm { background: linear-gradient(to top, #4a545b, #8493a0); position: relative; }
+        body.weather-thunderstorm::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(255, 255, 0, 0.3); opacity: 0; animation: lightning-flash 4s infinite; pointer-events: none; z-index: 2; }
+        body.weather-thunderstorm.night-mode { background: #1a233a; }
+
+        body.weather-fog { background: linear-gradient(to top, #cfd9df, #e2ebf0); position: relative; }
+        body.weather-fog::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.3); animation: fog-move 30s linear infinite alternate; z-index: 1; }
+        body.night-mode.weather-fog::before { background: rgba(50, 50, 50, 0.3); }
+
+        @keyframes rain-effect { 
+            from { background-position: 0 0; } 
+            to { background-position: 50px 200px; } 
+        }
+        @keyframes snow-effect { 
+            from { background-position: 0 0; } 
+            to { background-position: 50px 1000px; } 
+        }
+        @keyframes lightning-flash { 
+            0%, 98% { opacity: 0; } 
+            98.5% { opacity: 1; }  
+            99% { opacity: 0; } 
+            99.5% { opacity: 1; } 
+            100% { opacity: 0; } 
+        }
+        @keyframes fog-move { from { transform: translateX(0); } to { transform: translateX(5%); } }
+    </style>
+</head>
+<body class="weather-clear">
+
+    <header>
+        <h1>🌏 종합 상세 날씨 정보</h1>
+        <p>데이터 출처: OpenWeatherMap</p>
+    </header>
+
+    <main>
+        <section id="search-section">
+            <input type="text" id="city-input" placeholder="도시 또는 지역 이름 입력 (예: 서울, Tokyo)" list="city-options">
+            <button id="search-button">날씨 검색</button>
+            <datalist id="city-options"></datalist>
+        </section>
+
+        <section id="warning-alert" style="display:none; background-color: #ffdddd; color: #cc0000; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
+            <p id="alert-message">특보 내용을 표시할 공간입니다.</p>
+        </section>
+
+        <div class="top-layout-container">
+            <section id="current-weather-summary">
+                <h2 id="current-city">도시 이름</h2>
+                <div id="current-icon" style="font-size: 4em;">?</div> 
+                <div id="current-temp" class="weather-main-info">--°C</div>
+                <div id="current-description" class="weather-main-info">날씨 상태</div>
+                <div class="temp-range">
+                    <span id="max-temp">최고: --°C</span> / <span id="min-temp">최저: --°C</span>
+                </div>
+            </section>
+
+            <section id="detailed-conditions">
+                <h2>상세 기상 수치</h2>
+                <div class="data-grid">
+                    <div class="data-item"><strong>체감 온도</strong><div id="feels-like-temp" class="data-value">--°C</div></div>
+                    <div class="data-item"><strong>기압</strong><div id="pressure" class="data-value">-- hPa</div></div>
+                    <div class="data-item"><strong>풍속</strong><div id="wind-speed" class="data-value">-- m/s</div></div>
+                    <div class="data-item"><strong>습도</strong><div id="humidity" class="data-value">--%</div></div>
+
+                    <div class="data-item"><strong>풍향</strong><div id="wind-direction" class="data-value">--</div></div>
+                    <div class="data-item"><strong>자외선 지수</strong><div id="uv-index" class="data-value">--</div></div>
+                    <div class="data-item"><strong>일출 시간</strong><div id="sunrise-time" class="data-value">--:--</div></div>
+                    <div class="data-item"><strong>일몰 시간</strong><div id="sunset-time" class="data-value">--:--</div></div>
+
+                    <div class="data-item"><strong>미세먼지</strong><div id="dust-pm10" class="data-value">--</div></div>
+                    <div class="data-item"><strong>초미세먼지</strong><div id="dust-pm25" class="data-value">--</div></div>
+                </div>
+            </section>
+        </div>
+        
+        <hr>
+        
+        <section id="music-section">
+            <h2>🎧 도시별 맞춤 추천 음악 (Spotify)</h2>
+            <div id="spotify-player" style="height: 350px;">
+                <p>도시를 검색하면 그곳에 어울리는 음악을 추천해 드립니다.</p>
+            </div>
+        </section>
+
+        <hr>
+
+        <section id="graph-section">
+            <h2>📉 시간별 예보 그래프</h2>
+            <div class="graph-container">
+                <div>
+                    <h3>시간별 온도 변화 (오늘/내일)</h3>
+                    <div class="graph-wrapper"><canvas id="tempChart"></canvas></div>
+                </div>
+                <div>
+                    <h3>예상 강수 확률 (오늘/내일)</h3>
+                    <div class="graph-wrapper"><canvas id="rainChart"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <hr>
+
+        <section id="clothing-recommendation">
+            <h2>🧥 오늘의 추천 옷차림</h2>
+            <div id="current-clothing-advice">
+                <p id="clothing-detail">검색을 통해 체감 온도에 맞는 옷차림 정보를 확인하세요.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer></footer>
+
+    <script>
+        const API_CONFIG = {
+            KEY: "85e350ab5a63ff53268a1a393c9ed6ca",
+            URL: {
+                CURRENT: "https://api.openweathermap.org/data/2.5/weather",
+                FORECAST: "https://api.openweathermap.org/data/2.5/forecast",
+                AIR_POLLUTION: "https://api.openweathermap.org/data/2.5/air_pollution"
+            }
+        };
+
+        const CHOSUNG = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+        const CHO_OFFSET = 44032;
+        function getChosung(str) {
+            let result = '';
+            for (let i = 0; i < str.length; i++) {
+                const charCode = str.charCodeAt(i);
+                if (charCode >= CHO_OFFSET && charCode <= 55203) {
+                    const choIdx = Math.floor((charCode - CHO_OFFSET) / 588);
+                    result += CHOSUNG[choIdx];
+                } else { result += str[i]; }
+            }
+            return result.toLowerCase();
+        }
+
+        const CITY_MAPPING = {
+            '서울': 'Seoul, kr', '부산': 'Busan, kr', '대구': 'Daegu, kr', '인천': 'Incheon, kr',
+            '광주 (광역시)': 'Gwangju, kr', '광주 (경기도)': 'Gwangju-si, kr', '대전': 'Daejeon, kr',
+            '울산': 'Ulsan, kr', '세종': 'Sejong, kr', '제주': 'Jeju, kr', '서귀포': 'Seogwipo, kr', 
+            '수원': 'Suwon, kr', '성남': 'Seongnam, kr', '의정부': 'Uijeongbu, kr', '안양': 'Anyang, kr',
+            '부천': 'Bucheon, kr', '광명': 'Gwangmyeong, kr', '평택': 'Pyeongtaek, kr', '안산': 'Ansan, kr',
+            '고양': 'Goyang, kr', '과천': 'Gwacheon, kr', '구리': 'Guri, kr', '남양주': 'Namyangju, kr',
+            '오산': 'Osan, kr', '시흥': 'Siheung, kr', '군포': 'Gunpo, kr', '의왕': 'Uiwang, kr',
+            '하남': 'Hanam, kr', '용인': 'Yongin, kr', '파주': 'Paju, kr', '이천': 'Icheon, kr',
+            '안성': 'Anseong, kr', '김포': 'Gimpo, kr', '화성': 'Hwaseong, kr', '양주': 'Yangju, kr',
+            '포천': 'Pocheon, kr', '여주': 'Yeoju, kr', '춘천': 'Chuncheon, kr', '원주': 'Wonju, kr',
+            '강릉': 'Gangneung, kr', '동해': 'Donghae, kr', '태백': 'Taebaek, kr', '속초': 'Sokcho, kr',
+            '삼척': 'Samcheok, kr', '청주': 'Cheongju, kr', '충주': 'Chungju, kr', '제천': 'Jecheon, kr',
+            '천안': 'Cheonan, kr', '공주': 'Gongju, kr', '보령': 'Boryeong, kr', '아산': 'Asan, kr',
+            '서산': 'Seosan, kr', '논산': 'Nonsan, kr', '계룡': 'Gyeryong, kr', '당진': 'Dangjin, kr',
+            '전주': 'Jeonju, kr', '군산': 'Gunsan, kr', '익산': 'Iksan, kr', '정읍': 'Jeongeup, kr',
+            '남원': 'Namwon, kr', '김제': 'Gimje, kr', '목포': 'Mokpo, kr', '여수': 'Yeosu, kr',
+            '순천': 'Suncheon, kr', '나주': 'Naju, kr', '광양': 'Gwangyang, kr', '포항': 'Pohang, kr',
+            '경주': 'Gyeongju, kr', '김천': 'Gimcheon, kr', '안동': 'Andong, kr', '구미': 'Gumi, kr',
+            '영주': 'Yeongju, kr', '영천': 'Yeongcheon, kr', '상주': 'Sangju, kr', '문경': 'Mungyeong, kr',
+            '경산': 'Gyeongsan, kr', '창원': 'Changwon, kr', '진주': 'Jinju, kr', '통영': 'Tongyeong, kr',
+            '사천': 'Sacheon, kr', '김해': 'Gimhae, kr', '밀양': 'Miryang, kr', '거제': 'Geoje, kr',
+            '양산': 'Yangsan, kr',
+            '도쿄': 'Tokyo, jp', '오사카': 'Osaka, jp', '후쿠오카': 'Fukuoka, jp', '삿포로': 'Sapporo, jp',
+            '방콕': 'Bangkok, th', '다낭': 'Da Nang, vn', '하노이': 'Hanoi, vn', '호치민': 'Ho Chi Minh City, vn',
+            '싱가포르': 'Singapore, sg', '베이징': 'Beijing, cn', '상하이': 'Shanghai, cn', '홍콩': 'Hong Kong, hk', '마카오': 'Macau, mo',
+            '런던': 'London, uk', '파리': 'Paris, fr', '로마': 'Rome, it', '베를린': 'Berlin, de', '프라하': 'Prague, cz', '비엔나': 'Vienna, at', '이스탄불': 'Istanbul, tr',
+            '뉴욕': 'New York, us', 'LA': 'Los Angeles, us', '라스베이거스': 'Las Vegas, us', '하와이': 'Honolulu, us',
+            '밴쿠버': 'Vancouver, ca', '토론토': 'Toronto, ca', '시드니': 'Sydney, au',
+            '카이로': 'Cairo, eg', '케이프타운': 'Cape Town, za', '나이로비': 'Nairobi, ke',
+            'Seoul': 'Seoul, kr', 'Busan': 'Busan, kr', 'Osaka': 'Osaka, jp', 'Tokyo': 'Tokyo, jp', 'London': 'London, uk', 'New York': 'New York'
+        };
+        const CITIES_FOR_DATALIST = Object.keys(CITY_MAPPING);
+
+        let tempChartInstance = null;
+        let rainChartInstance = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('search-button').addEventListener('click', fetchWeatherData);
+            const cityInput = document.getElementById('city-input');
+            const cityOptions = document.getElementById('city-options');
+
+            cityInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' || e.keyCode === 13) {
+                    e.preventDefault(); fetchWeatherData();
+                }
+            });
+            
+            cityInput.addEventListener('input', function() {
+                const inputVal = cityInput.value.toLowerCase();
+                cityOptions.innerHTML = ''; 
+                if (inputVal.length < 1) return;
+                const filteredCities = CITIES_FOR_DATALIST.filter(city => {
+                    const cityLower = city.toLowerCase();
+                    const cityChosung = getChosung(cityLower).replace(/[^a-zㄱ-ㅎ]/g, '');
+                    const inputChosung = getChosung(inputVal).replace(/[^a-zㄱ-ㅎ]/g, '');
+                    return (cityChosung.includes(inputChosung) || cityLower.includes(inputVal));
+                });
+                filteredCities.forEach(city => {
+                    const option = document.createElement('option');
+                    option.value = city;
+                    cityOptions.appendChild(option);
+                });
+            });
+
+            loadInitialWeather();
+        });
+
+        const UI_IDS = ['current-city', 'current-icon', 'current-temp', 'current-description', 'max-temp', 'min-temp', 'feels-like-temp', 'humidity', 'pressure', 'wind-speed', 'wind-direction', 'uv-index', 'sunrise-time', 'sunset-time', 'dust-pm10', 'dust-pm25', 'clothing-detail'];
+
+        function initializeUI(errorMessage) {
+            UI_IDS.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    if (id === 'current-city') el.textContent = '도시 이름';
+                    else if (id === 'current-icon') el.textContent = '?';
+                    else el.textContent = '--';
+                }
+            });
+            document.getElementById('warning-alert').style.display = 'none';
+            
+            // 그래프 영역 안전하게 초기화
+            const graphSec = document.getElementById('graph-section');
+            if(graphSec) {
+                graphSec.innerHTML = `<h2>📉 시간별 예보 그래프</h2><div class="graph-container"><div><h3>시간별 온도 변화 (오늘/내일)</h3><div class="graph-wrapper"><canvas id="tempChart"></canvas></div></div><div><h3>예상 강수 확률 (오늘/내일)</h3><div class="graph-wrapper"><canvas id="rainChart"></canvas></div></div></div>`;
+            }
+
+            document.body.className = 'weather-clear'; 
+            if (tempChartInstance) tempChartInstance.destroy();
+            if (rainChartInstance) rainChartInstance.destroy();
+            if (errorMessage) alert(errorMessage);
+
+            // 음악 섹션 초기화
+            const playerContainer = document.getElementById('spotify-player');
+            playerContainer.innerHTML = '<p>도시를 검색하면 그곳에 어울리는 음악을 추천해 드립니다.</p>';
+        }
+
+        function loadInitialWeather() {
+            if (navigator.geolocation) {
+                document.getElementById('current-city').textContent = '위치 확인 중...';
+                navigator.geolocation.getCurrentPosition(position => {
+                    fetchWeatherByCoords(position.coords.latitude, position.coords.longitude);
+                }, () => {
+                    initializeUI('위치 정보를 가져올 수 없습니다. 도시를 직접 검색해 보세요.');
+                }, { timeout: 10000 });
+            } else {
+                initializeUI('이 브라우저는 위치 정보를 지원하지 않습니다.');
+            }
+        }
+
+        async function fetchWeatherByCoords(lat, lon) {
+            try {
+                const [resCurrent, resForecast, resAir] = await Promise.all([
+                    fetch(`${API_CONFIG.URL.CURRENT}?lat=${lat}&lon=${lon}&appid=${API_CONFIG.KEY}&units=metric&lang=kr`),
+                    fetch(`${API_CONFIG.URL.FORECAST}?lat=${lat}&lon=${lon}&appid=${API_CONFIG.KEY}&units=metric&lang=kr`),
+                    fetch(`${API_CONFIG.URL.AIR_POLLUTION}?lat=${lat}&lon=${lon}&appid=${API_CONFIG.KEY}`)
+                ]);
+
+                if (!resCurrent.ok || !resForecast.ok || !resAir.ok) throw new Error('날씨 데이터를 불러오는데 실패했습니다.');
+
+                const currentData = await resCurrent.json();
+                const forecastData = await resForecast.json();
+                const airData = await resAir.json();
+
+                const weatherData = processData(currentData, airData);
+                updateUI(weatherData);
+                
+                if (forecastData.list.length > 0) {
+                    drawCharts(forecastData.list);
+                }
+
+            } catch (error) {
+                initializeUI(`오류 발생: ${error.message}`);
+                console.error(error);
+            }
+        }
+
+        async function fetchWeatherData() {
+            const inputVal = document.getElementById('city-input').value.trim();
+            if (!inputVal) return alert("도시 이름을 입력해 주세요.");
+            const searchCity = CITY_MAPPING[inputVal] || inputVal;
+            try {
+                const resCurrent = await fetch(`${API_CONFIG.URL.CURRENT}?q=${searchCity}&appid=${API_CONFIG.KEY}&units=metric&lang=kr`);
+                if (!resCurrent.ok) throw new Error('도시를 찾을 수 없습니다.');
+                const currentData = await resCurrent.json();
+                fetchWeatherByCoords(currentData.coord.lat, currentData.coord.lon);
+            } catch (error) {
+                initializeUI(error.message);
+            }
+        }
+
+        function processData(current, air) {
+            const now = Math.floor(Date.now() / 1000);
+            const sunrise = current.sys.sunrise;
+            const sunset = current.sys.sunset;
+            const airItem = air.list ? air.list[0] : null;
+
+            return {
+                city: current.name,
+                country: current.sys.country, // 국가 코드 추가
+                mainWeather: current.weather[0].main,
+                temp: Math.round(current.main.temp),
+                desc: current.weather[0].description,
+                max: Math.round(current.main.temp_max),
+                min: Math.round(current.main.temp_min),
+                feels: Math.round(current.main.feels_like),
+                humid: current.main.humidity,
+                press: current.main.pressure,
+                wind: current.wind.speed.toFixed(1),
+                deg: getWindDirection(current.wind.deg),
+                icon: getWeatherIcon(current.weather[0].icon),
+                sunrise: formatTime(sunrise, current.timezone),
+                sunset: formatTime(sunset, current.timezone),
+                isDay: (now >= sunrise && now < sunset),
+                pm10: airItem ? getPMDescription(airItem.components.pm10, 'pm10') : '--',
+                pm25: airItem ? getPMDescription(airItem.components.pm2_5, 'pm25') : '--',
+                uvIndex: '--' 
+            };
+        }
+
+        function updateUI(data) {
+            document.body.className = ''; 
+            const main = data.mainWeather;
+            if (main.includes('Clear')) document.body.classList.add('weather-clear');
+            else if (main.includes('Rain') || main.includes('Drizzle')) document.body.classList.add('weather-rain');
+            else if (main.includes('Thunderstorm')) document.body.classList.add('weather-thunderstorm');
+            else if (main.includes('Snow')) document.body.classList.add('weather-snow');
+            else if (main.includes('Clouds')) document.body.classList.add('weather-clouds');
+            else document.body.classList.add('weather-fog');
+
+            if (!data.isDay) document.body.classList.add('night-mode');
+
+            document.getElementById('current-city').textContent = data.city;
+            document.getElementById('current-icon').textContent = data.icon;
+            document.getElementById('current-temp').textContent = `${data.temp}°C`;
+            document.getElementById('current-description').textContent = data.desc;
+            document.getElementById('max-temp').textContent = `최고: ${data.max}°C`;
+            document.getElementById('min-temp').textContent = `최저: ${data.min}°C`;
+
+            document.getElementById('feels-like-temp').textContent = `${data.feels}°C`;
+            document.getElementById('pressure').textContent = `${data.press} hPa`;
+            document.getElementById('wind-speed').textContent = `${data.wind} m/s`;
+            document.getElementById('humidity').textContent = `${data.humid}%`;
+            
+            document.getElementById('wind-direction').innerHTML = `<span class="wind-arrow" style="transform: rotate(${data.deg.rot}deg);">↑</span> ${data.deg.dir}`;
+            document.getElementById('uv-index').textContent = data.uvIndex;
+            document.getElementById('sunrise-time').textContent = data.sunrise;
+            document.getElementById('sunset-time').textContent = data.sunset;
+            document.getElementById('dust-pm10').innerHTML = data.pm10;
+            document.getElementById('dust-pm25').innerHTML = data.pm25;
+
+            recommendClothing(data.feels);
+            
+            // ⭐️ 도시 및 국가 기반 Spotify 위젯 호출 ⭐️
+            updateSpotifyWidget(data.city, data.country);
+        }
+
+        // ⭐️ 도시/국가별 맞춤 Spotify 플레이리스트/트랙 함수 ⭐️
+        
+        // 국가별 플레이리스트 ID 매핑 (제공된 데이터 사용)
+        const COUNTRY_PLAYLISTS = {
+            'KR': { type: 'playlist', id: '37i9dQZF1DX9u1iA5PZ8cT', desc: 'K-Pop ON! (대한민국)' },
+            'JP': { type: 'playlist', id: '37i9dQZF1DXdbXrPNafg9d', desc: 'Best of J-Pop (일본)' },
+            'US': { type: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M', desc: 'Today’s Top Hits (미국)' },
+            'UK': { type: 'playlist', id: '37i9dQZF1DX3rnWLqQ9Q4w', desc: 'Hot Hits UK (영국)' },
+            'FR': { type: 'playlist', id: '37i9dQZF1DWWPcv7mtnPDd', desc: 'Hits du Moment (프랑스)' },
+            'DE': { type: 'playlist', id: '37i9dQZF1DX4WYpdgoIcn6', desc: 'Pop Brandneu (독일)' },
+            'IT': { type: 'playlist', id: '37i9dQZF1DX5hR0J49Cmxc', desc: 'Hot Hits Italia (이탈리아)' },
+            'BR': { type: 'playlist', id: '37i9dQZF1DX6QDedCAYqRI', desc: 'Top Brasil (브라질)' },
+            'VN': { type: 'playlist', id: '37i9dQZF1DX0F4i7Q9pshJ', desc: 'V-Pop (베트남)' },
+            'TH': { type: 'playlist', id: '37i9dQZF1DX6U4Z9Xyg5GZ', desc: 'Top Hits Thailand (태국)' },
+            'SG': { type: 'playlist', id: '37i9dQZF1DX1g0iEXLFycr', desc: 'Hot Hits Singapore (싱가포르)' },
+            'AU': { type: 'playlist', id: '37i9dQZF1DWVzZlRWgqAGH', desc: 'Hot Hits Australia (호주)' },
+            'CA': { type: 'playlist', id: '37i9dQZF1DX5DfG8gQdC3F', desc: 'Hot Hits Canada (캐나다)' },
+            // 기타 국가 코드 추가 가능
+        };
+        
+        // 특정 도시의 트랙 ID 매핑 (기존 데이터)
+        const CITY_TRACKS = {
+            'newyork': { type: 'track', id: '2igwFfvr1OAGX9SKDCPBwO', desc: 'Empire State Of Mind - Jay-Z (뉴욕)' },
+            'seoul': { type: 'track', id: '0t1kP63ue87H3q5XgJDTEi', desc: 'Dynamite - BTS (서울)' },
+            'london': { type: 'track', id: '5MzHyk9G7ZkQf3wQ6M8z9', desc: 'London Calling - The Clash (런던)' },
+            'paris': { type: 'track', id: '6e40mgJiCid5HRAGrbpGA6', desc: 'Les Champs-Elysées - Joe Dassin (파리)' },
+            'tokyo': { type: 'track', id: '57bgtoPSgt236HzfBOd8kj', desc: 'Tokyo Drift - Teriyaki Boyz (도쿄)' },
+        };
+        
+        // 기본값 (Global Top 50 Playlist)
+        const DEFAULT_MUSIC = { type: 'playlist', id: '37i9dQZEVXbMDoHDwVN2tF', desc: 'Global Top 50' };
+
+
+        function updateSpotifyWidget(cityName, countryCode) {
+            const cityKey = cityName.toLowerCase().replace(/[^a-z]/g, '');
+            const countryKey = countryCode ? countryCode.toUpperCase() : null;
+
+            let music = DEFAULT_MUSIC;
+            let found = false;
+
+            // 1. 특정 도시 트랙 매칭 시도
+            for (const key in CITY_TRACKS) {
+                if (cityKey.includes(key)) {
+                    music = CITY_TRACKS[key];
+                    found = true;
+                    break;
+                }
+            }
+            
+            // 2. 도시 트랙을 찾지 못했다면, 국가별 플레이리스트 매칭 시도
+            if (!found && countryKey && COUNTRY_PLAYLISTS[countryKey]) {
+                music = COUNTRY_PLAYLISTS[countryKey];
+                found = true;
+            }
+            
+            const playerContainer = document.getElementById('spotify-player');
+            
+            // iframe URL 생성
+            // 🚨 주의: src="https://open.spotify.com/embed/${type}/..." 부분은 실제 Spotify 임베딩 URL이 아닙니다.
+            // 올바른 형식은 https://open.spotify.com/embed/{type}/{id} 입니다.
+            // 제공된 코드의 URL 형식을 올바른 형식으로 수정했습니다.
+
+            const embedUrl = `https://open.spotify.com/embed/${music.type}/${music.id}?utm_source=generator&theme=0`;
+            
+            playerContainer.innerHTML = `
+                <iframe 
+                    style="border-radius:12px" 
+                    src="${embedUrl}"
+                    width="100%" 
+                    height="352" 
+                    frameBorder="0" 
+                    allowfullscreen="" 
+                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" 
+                    loading="lazy">
+                </iframe>
+                <p style="margin-top: 10px; font-size: 0.9em; color: #555;">🎶 추천 음악: ${music.desc}</p>
+            `;
+        }
+
+        function drawCharts(hourlyList) {
+            if (!hourlyList || hourlyList.length === 0) return;
+            const labels = [];
+            const temps = [];
+            const pops = [];
+            const today = new Date().toLocaleDateString('ko-KR');
+
+            hourlyList.slice(0, 16).forEach(item => {
+                const d = new Date(item.dt * 1000);
+                const dayStr = d.toLocaleDateString('ko-KR') === today ? '오늘' : '내일';
+                labels.push(`${dayStr} ${d.getHours()}시`);
+                temps.push(Math.round(item.main.temp));
+                pops.push(Math.round(item.pop * 100));
+            });
+
+            const tempCtx = document.getElementById('tempChart').getContext('2d');
+            const rainCtx = document.getElementById('rainChart').getContext('2d');
+
+            if (tempChartInstance) tempChartInstance.destroy();
+            if (rainChartInstance) rainChartInstance.destroy();
+
+            tempChartInstance = new Chart(tempCtx, {
+                type: 'line',
+                data: { labels: labels, datasets: [{ label: '온도 (°C)', data: temps, borderColor: 'rgb(231, 76, 60)', backgroundColor: 'rgba(231, 76, 60, 0.2)', fill: true, tension: 0.3 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+
+            rainChartInstance = new Chart(rainCtx, {
+                type: 'bar',
+                data: { labels: labels, datasets: [{ label: '강수확률 (%)', data: pops, backgroundColor: 'rgba(52, 152, 219, 0.7)' }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { max: 100 } }, plugins: { legend: { display: false } } }
+            });
+        }
+
+        function formatTime(ts, offset) { return new Date((ts + offset) * 1000).toUTCString().split(' ')[4].substring(0, 5); }
+        function getWindDirection(deg) {
+             const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+             return { dir: dirs[Math.round(deg / 45) % 8], rot: deg };
+        }
+        function getWeatherIcon(code) {
+            const map = { '01d': '☀️', '01n': '🌙', '02d': '🌤️', '02n': '☁️', '03d': '☁️', '03n': '☁️', '04d': '☁️', '04n': '☁️', '09d': '🌧️', '09n': '🌧️', '10d': '🌦️', '10n': '🌧️', '11d': '⛈️', '11n': '⛈️', '13d': '❄️', '13n': '❄️', '50d': '🌫️', '50n': '🌫️' };
+            return map[code] || '❓';
+        }
+        function getPMDescription(val, type) {
+            const v = Math.round(val);
+            let status = '좋음'; let cls = 'aqi-1';
+            if (type === 'pm10') {
+                if (v > 30) { status = '보통'; cls = 'aqi-2'; }
+                if (v > 80) { status = '나쁨'; cls = 'aqi-4'; }
+                if (v > 150) { status = '매우 나쁨'; cls = 'aqi-5'; }
+            } else {
+                if (v > 15) { status = '보통'; cls = 'aqi-2'; }
+                if (v > 35) { status = '나쁨'; cls = 'aqi-4'; }
+                if (v > 75) { status = '매우 나쁨'; cls = 'aqi-5'; }
+            }
+            return `<span class="${cls}">${status} (${v})</span>`;
+        }
+        function recommendClothing(t) {
+            let a=""; if(t>=28)a="🥵 민소매, 반바지"; else if(t>=23)a="😊 반팔, 얇은 셔츠"; else if(t>=20)a="😄 긴팔, 가디건"; else if(t>=17)a="🌤️ 맨투맨, 얇은 니트"; else if(t>=12)a="🤔 자켓, 후드티"; else if(t>=9)a="🍂 트렌치코트, 야상"; else if(t>=5)a="🥶 코트, 히트텍"; else if(t>=0)a="❄️ 패딩, 목도리"; else a="🌬️ 롱패딩, 방한용품 필수!";
+            document.getElementById('clothing-detail').textContent = a;
+        }
+    </script>
+</body>
+</html>
